@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SaludSys — Gestión Clínica y Hospitalaria</title>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --primary: #0f766e;
+      --primary-hover: #0d5e58;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --ok: #16a34a;
+      --warn: #d97706;
+      --danger: #dc2626;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+    header {
+      background: linear-gradient(135deg, #0f766e, #115e59);
+      color: #fff; padding: 16px 24px;
+      display: flex; justify-content: space-between; align-items: center;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    }
+    header h1 { margin: 0; font-size: 20px; }
+    header span { font-size: 13px; opacity: 0.9; }
+    .tabs {
+      display: flex; gap: 8px; padding: 12px 24px; background: #fff;
+      border-bottom: 1px solid var(--border); flex-wrap: wrap;
+    }
+    .tab {
+      padding: 8px 16px; border: 1px solid var(--border); border-radius: 8px;
+      background: #fff; cursor: pointer; font-weight: 600; color: var(--muted);
+    }
+    .tab.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    main { max-width: 1200px; margin: 20px auto; padding: 0 16px; }
+    .section { display: none; }
+    .section.active { display: block; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 20px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+      padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+    }
+    .stat-label { font-size: 12px; color: var(--muted); text-transform: uppercase; font-weight: 700; }
+    .stat-val { font-size: 28px; font-weight: 800; margin-top: 6px; color: var(--primary); }
+    h2 { font-size: 17px; margin: 0 0 12px; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-size: 12px; text-transform: uppercase; }
+    .badge {
+      display: inline-block; padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 700;
+    }
+    .b-ok { background: #dcfce7; color: #166534; }
+    .b-warn { background: #fef3c7; color: #92400e; }
+    .b-danger { background: #fee2e2; color: #991b1b; }
+    .btn {
+      padding: 7px 12px; border: none; border-radius: 7px; cursor: pointer;
+      font-weight: 600; font-size: 13px; background: var(--primary); color: #fff;
+    }
+    .btn:hover { background: var(--primary-hover); }
+    .btn-sm { padding: 5px 10px; font-size: 12px; }
+    .btn-warn { background: var(--warn); }
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin-bottom: 12px; }
+    input, select {
+      width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 7px; font-size: 14px;
+    }
+    .toast {
+      position: fixed; bottom: 20px; right: 20px; padding: 12px 16px; border-radius: 8px;
+      color: #fff; font-weight: 600; display: none; z-index: 999; max-width: 420px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>SaludSys — Gestión Clínica y Hospitalaria</h1>
+      <span>Conectado a SQL Server (.\SQLEXPRESS → SaludSysDB)</span>
+    </div>
+    <button class="btn" onclick="loadAll()">↻ Actualizar</button>
+  </header>
+
+  <div class="tabs">
+    <button class="tab active" onclick="showTab('panel', this)">Panel & Camas</button>
+    <button class="tab" onclick="showTab('pacientes', this)">Pacientes</button>
+    <button class="tab" onclick="showTab('farmacia', this)">Farmacia & Recetas</button>
+    <button class="tab" onclick="showTab('auditoria', this)">Auditoría (Bitácoras)</button>
+  </div>
+
+  <main>
+    <!-- PANEL -->
+    <section id="panel" class="section active">
+      <div class="grid">
+        <div class="card"><div class="stat-label">Pacientes Registrados</div><div class="stat-val" id="st-pac">-</div></div>
+        <div class="card"><div class="stat-label">Camas Disponibles</div><div class="stat-val" id="st-camas">-</div></div>
+        <div class="card"><div class="stat-label">Hospitalizaciones Activas</div><div class="stat-val" id="st-hosp">-</div></div>
+        <div class="card"><div class="stat-label">Recetas Pendientes</div><div class="stat-val" id="st-rec">-</div></div>
+      </div>
+
+      <div class="card" style="margin-bottom: 20px;">
+        <h2>Asignar Cama (Admision.usp_AsignarCama)</h2>
+        <div class="form-grid">
+          <select id="asig-pac"></select>
+          <select id="asig-cama"></select>
+          <select id="asig-adm"></select>
+          <select id="asig-med"></select>
+          <input id="asig-diag" placeholder="Diagnóstico de ingreso" value="Observación clínica general" />
+        </div>
+        <button class="btn" onclick="asignarCama()">Asignar Cama</button>
+      </div>
+
+      <div class="card" style="margin-bottom: 20px;">
+        <h2>Estado de Camas</h2>
+        <table>
+          <thead><tr><th>Código</th><th>Área</th><th>Tarifa Diaria</th><th>Estado</th><th>Acción</th></tr></thead>
+          <tbody id="tb-camas"></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h2>Hospitalizaciones Activas</h2>
+        <table>
+          <thead><tr><th>ID</th><th>Paciente</th><th>Documento</th><th>Cama</th><th>Área</th><th>Fecha Ingreso</th></tr></thead>
+          <tbody id="tb-hosp"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- PACIENTES -->
+    <section id="pacientes" class="section">
+      <div class="card" style="margin-bottom: 20px;">
+        <h2 id="p-form-title">Registrar Nuevo Paciente</h2>
+        <div class="form-grid">
+          <input id="p-doc" placeholder="DNI / Documento" />
+          <input id="p-nom" placeholder="Nombres y Apellidos" />
+          <input id="p-fec" type="date" />
+          <select id="p-gs">
+            <option>O+</option><option>O-</option><option>A+</option><option>A-</option>
+            <option>B+</option><option>B-</option><option>AB+</option><option>AB-</option>
+          </select>
+          <input id="p-dir" placeholder="Dirección" />
+          <input id="p-tel" placeholder="Teléfono" />
+        </div>
+        <button class="btn" id="p-btn-save" onclick="crearPaciente()">Guardar Paciente</button>
+        <button class="btn btn-warn" id="p-btn-cancel" onclick="cancelarEdicionPaciente()" style="display:none; margin-left:8px;">Cancelar</button>
+      </div>
+
+      <div class="card">
+        <h2>Padrón de Pacientes</h2>
+        <table>
+          <thead><tr><th>ID</th><th>Documento</th><th>Nombres y Apellidos</th><th>Nacimiento</th><th>Grupo</th><th>Teléfono</th><th>Acción</th></tr></thead>
+          <tbody id="tb-pac"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- FARMACIA -->
+    <section id="farmacia" class="section">
+      <div class="card" style="margin-bottom: 20px;">
+        <h2>Recetas Médicas</h2>
+        <table>
+          <thead><tr><th>Atención</th><th>Paciente</th><th>Médico</th><th>CIE-10</th><th>Estado</th><th>Acción</th></tr></thead>
+          <tbody id="tb-rec"></tbody>
+        </table>
+      </div>
+
+      <div class="card" style="margin-bottom: 20px;">
+        <h2>Ingreso de Stock (Kardex)</h2>
+        <div class="form-grid">
+          <select id="ing-med"></select>
+          <select id="ing-per"></select>
+          <input id="ing-cant" type="number" step="0.001" placeholder="Cantidad" />
+          <input id="ing-obs" placeholder="Observación" value="Reposición de stock" />
+        </div>
+        <button class="btn" onclick="ingresarStock()">Registrar Entrada</button>
+      </div>
+
+      <div class="card">
+        <h2>Vademécum (Stock Actual)</h2>
+        <table>
+          <thead><tr><th>SKU</th><th>Medicamento</th><th>Unidad</th><th>Precio Venta</th><th>Stock</th><th>Controlado</th></tr></thead>
+          <tbody id="tb-meds"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- AUDITORIA -->
+    <section id="auditoria" class="section">
+      <div class="card" style="margin-bottom: 20px;">
+        <h2>Bitácora de Camas (Seguridad.BitacoraCamas)</h2>
+        <table>
+          <thead><tr><th>Cama</th><th>Acción</th><th>Usuario SQL</th><th>Fecha</th><th>Nuevo</th></tr></thead>
+          <tbody id="tb-bit-camas"></tbody>
+        </table>
+      </div>
+      <div class="card">
+        <h2>Bitácora de Farmacia (Seguridad.BitacoraFarmacia)</h2>
+        <table>
+          <thead><tr><th>Atención</th><th>Medicamento ID</th><th>Detalle</th><th>Usuario SQL</th><th>Fecha</th></tr></thead>
+          <tbody id="tb-bit-farm"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    let cachePersonal = [];
+    let cachePacientes = [];
+    let editandoPacienteId = null;
+
+    function showTab(id, btn) {
+      document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      document.getElementById(id).classList.add('active');
+      btn.classList.add('active');
+    }
+
+    function notify(msg, ok = true) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.style.background = ok ? '#16a34a' : '#dc2626';
+      t.style.display = 'block';
+      setTimeout(() => t.style.display = 'none', 4000);
+    }
+
+    async function api(url, opts) {
+      const res = await fetch(url, opts);
+      const data = await res.json();
+      if (!res.ok || data.ok === false) throw new Error(data.error || 'Error en la operación');
+      return data;
+    }
+
+    async function loadAll() {
+      try {
+        const dash = await api('/api/dashboard');
+        cachePersonal = dash.personal;
+
+        document.getElementById('st-pac').textContent = dash.total_pacientes;
+        document.getElementById('st-camas').textContent = dash.camas.filter(c => c.EstadoCama === 'DISPONIBLE').length;
+        document.getElementById('st-hosp').textContent = dash.hospitalizaciones.length;
+        document.getElementById('st-rec').textContent = dash.recetas_pendientes;
+
+        document.getElementById('asig-pac').innerHTML = dash.pacientes.map(p => `<option value="${p.IdPaciente}">${p.NombresApellidos} (${p.NumeroDocumento})</option>`).join('');
+        document.getElementById('asig-cama').innerHTML = dash.camas.filter(c => c.EstadoCama === 'DISPONIBLE').map(c => `<option value="${c.IdCama}">${c.CodigoCama} - ${c.AreaHospitalaria}</option>`).join('');
+        document.getElementById('asig-adm').innerHTML = dash.personal.filter(p => p.RolSistema === 'ADMISION').map(p => `<option value="${p.IdPersonal}">${p.Nombres}</option>`).join('');
+        document.getElementById('asig-med').innerHTML = dash.personal.filter(p => p.RolSistema === 'MEDICO').map(p => `<option value="${p.IdPersonal}">${p.Nombres}</option>`).join('');
+
+        document.getElementById('tb-camas').innerHTML = dash.camas.map(c => {
+          const cls = c.EstadoCama === 'DISPONIBLE' ? 'b-ok' : (c.EstadoCama === 'OCUPADA' ? 'b-danger' : 'b-warn');
+          const act = c.EstadoCama === 'MANTENIMIENTO_LIMPIEZA' ? `<button class="btn btn-sm btn-warn" onclick="liberarCama(${c.IdCama})">Habilitar</button>` : '-';
+          return `<tr><td><b>${c.CodigoCama}</b></td><td>${c.AreaHospitalaria}</td><td>S/ ${c.TarifaDiaria.toFixed(2)}</td><td><span class="badge ${cls}">${c.EstadoCama}</span></td><td>${act}</td></tr>`;
+        }).join('');
+
+        document.getElementById('tb-hosp').innerHTML = dash.hospitalizaciones.map(h => `
+          <tr><td>#${h.IdHospitalizacion}</td><td>${h.NombresApellidos}</td><td>${h.NumeroDocumento}</td><td>${h.CodigoCama}</td><td>${h.AreaHospitalaria}</td><td>${h.FechaIngreso.replace('T',' ').slice(0,16)}</td></tr>
+        `).join('') || '<tr><td colspan="6">Sin hospitalizaciones activas</td></tr>';
+
+        const pacs = await api('/api/pacientes');
+        cachePacientes = pacs;
+        document.getElementById('tb-pac').innerHTML = pacs.map(p => `
+          <tr>
+            <td>${p.IdPaciente}</td>
+            <td>${p.NumeroDocumento}</td>
+            <td>${p.NombresApellidos}</td>
+            <td>${p.FechaNacimiento}</td>
+            <td>${p.GrupoSanguineo}</td>
+            <td>${p.Telefono || '-'}</td>
+            <td><button class="btn btn-sm" onclick="editarPaciente(${p.IdPaciente})">Editar</button></td>
+          </tr>
+        `).join('');
+
+        const farm = await api('/api/farmacia');
+        const farmPersonal = cachePersonal.filter(p => p.RolSistema === 'FARMACIA');
+        const farmId = farmPersonal.length ? farmPersonal[0].IdPersonal : 3;
+        document.getElementById('ing-per').innerHTML = farmPersonal.map(p => `<option value="${p.IdPersonal}">${p.Nombres}</option>`).join('');
+        document.getElementById('ing-med').innerHTML = farm.medicamentos.map(m => `<option value="${m.IdMedicamento}">${m.NombreGenerico} (${m.CodigoSKU})</option>`).join('');
+
+        document.getElementById('tb-rec').innerHTML = farm.recetas.map(r => {
+          const cls = r.EstadoReceta === 'PENDIENTE' ? 'b-warn' : 'b-ok';
+          const btn = r.EstadoReceta === 'PENDIENTE' ? `<button class="btn btn-sm" onclick="despachar(${r.IdAtencion}, ${farmId})">Despachar</button>` : 'Despachada';
+          return `<tr><td>#${r.IdAtencion}</td><td>${r.Paciente}</td><td>${r.Medico}</td><td>${r.CodigoCIE10}</td><td><span class="badge ${cls}">${r.EstadoReceta}</span></td><td>${btn}</td></tr>`;
+        }).join('');
+
+        document.getElementById('tb-meds').innerHTML = farm.medicamentos.map(m => `
+          <tr><td>${m.CodigoSKU}</td><td>${m.NombreGenerico}</td><td>${m.UnidadMedida}</td><td>S/ ${m.PrecioVenta.toFixed(2)}</td><td><b>${m.StockActual}</b></td><td>${m.EsControlado ? 'Sí (CMP)' : 'No'}</td></tr>
+        `).join('');
+
+        const bit = await api('/api/bitacoras');
+        document.getElementById('tb-bit-camas').innerHTML = bit.camas.map(b => `<tr><td>${b.CodigoCama}</td><td>${b.Accion}</td><td>${b.UsuarioSQL}</td><td>${b.FechaEvento.replace('T',' ').slice(0,19)}</td><td>${b.ValoresNuevos || ''}</td></tr>`).join('') || '<tr><td colspan="5">Sin registros</td></tr>';
+        document.getElementById('tb-bit-farm').innerHTML = bit.farmacia.map(b => `<tr><td>${b.IdAtencion || '-'}</td><td>${b.IdMedicamento}</td><td>${b.DetalleEvento}</td><td>${b.UsuarioSQL}</td><td>${b.FechaEvento.replace('T',' ').slice(0,19)}</td></tr>`).join('') || '<tr><td colspan="5">Sin registros</td></tr>';
+      } catch (e) {
+        notify(e.message, false);
+      }
+    }
+
+    async function asignarCama() {
+      try {
+        const res = await api('/api/camas/asignar', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({
+            IdPaciente: document.getElementById('asig-pac').value,
+            IdCama: document.getElementById('asig-cama').value,
+            IdPersonalIngreso: document.getElementById('asig-adm').value,
+            IdMedicoGuardia: document.getElementById('asig-med').value,
+            DiagnosticoIngreso: document.getElementById('asig-diag').value
+          })
+        });
+        notify(res.message);
+        loadAll();
+      } catch (e) { notify(e.message, false); }
+    }
+
+    async function liberarCama(idCama) {
+      try {
+        const res = await api('/api/camas/liberar', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({ IdCama: idCama })
+        });
+        notify(res.message);
+        loadAll();
+      } catch (e) { notify(e.message, false); }
+    }
+
+    function editarPaciente(id) {
+      const p = cachePacientes.find(x => x.IdPaciente === id);
+      if (!p) return;
+      editandoPacienteId = id;
+      document.getElementById('p-form-title').textContent = `Editar Paciente #${id}`;
+      document.getElementById('p-doc').value = p.NumeroDocumento;
+      document.getElementById('p-nom').value = p.NombresApellidos;
+      document.getElementById('p-fec').value = p.FechaNacimiento.slice(0, 10);
+      document.getElementById('p-gs').value = p.GrupoSanguineo;
+      document.getElementById('p-dir').value = p.Direccion || '';
+      document.getElementById('p-tel').value = p.Telefono || '';
+      document.getElementById('p-btn-save').textContent = 'Actualizar Paciente';
+      document.getElementById('p-btn-cancel').style.display = 'inline-block';
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function cancelarEdicionPaciente() {
+      editandoPacienteId = null;
+      document.getElementById('p-form-title').textContent = 'Registrar Nuevo Paciente';
+      document.getElementById('p-doc').value = '';
+      document.getElementById('p-nom').value = '';
+      document.getElementById('p-fec').value = '';
+      document.getElementById('p-dir').value = '';
+      document.getElementById('p-tel').value = '';
+      document.getElementById('p-btn-save').textContent = 'Guardar Paciente';
+      document.getElementById('p-btn-cancel').style.display = 'none';
+    }
+
+    async function crearPaciente() {
+      try {
+        const payload = {
+          NumeroDocumento: document.getElementById('p-doc').value,
+          NombresApellidos: document.getElementById('p-nom').value,
+          FechaNacimiento: document.getElementById('p-fec').value,
+          GrupoSanguineo: document.getElementById('p-gs').value,
+          Direccion: document.getElementById('p-dir').value,
+          Telefono: document.getElementById('p-tel').value
+        };
+        const url = editandoPacienteId ? `/api/pacientes/${editandoPacienteId}` : '/api/pacientes';
+        const method = editandoPacienteId ? 'PUT' : 'POST';
+        const res = await api(url, {
+          method,
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify(payload)
+        });
+        notify(res.message);
+        cancelarEdicionPaciente();
+        loadAll();
+      } catch (e) { notify(e.message, false); }
+    }
+
+    async function despachar(idAtencion, idPersonal) {
+      try {
+        const res = await api('/api/farmacia/despachar', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({ IdAtencion: idAtencion, IdPersonalFarmacia: idPersonal })
+        });
+        notify(res.message);
+        loadAll();
+      } catch (e) { notify(e.message, false); }
+    }
+
+    async function ingresarStock() {
+      try {
+        const res = await api('/api/farmacia/ingresar', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({
+            IdMedicamento: document.getElementById('ing-med').value,
+            IdPersonal: document.getElementById('ing-per').value,
+            Cantidad: document.getElementById('ing-cant').value,
+            Observacion: document.getElementById('ing-obs').value
+          })
+        });
+        notify(res.message);
+        loadAll();
+      } catch (e) { notify(e.message, false); }
+    }
+
+    loadAll();
+  </script>
+</body>
+</html>
